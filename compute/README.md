@@ -1,8 +1,8 @@
 # The compute service
 
-One MCP tool, `run_python(intent, code)`, for the testbench's Math & graphs mode.  The model writes a short Python program; a sealed, throwaway worker runs it; what it printed comes back as text, and each matplotlib figure it left open comes back as a PNG image.
+One MCP tool, `run_python(intent, code)`, for a deployment's maths-and-graphs mode (the testbench's Math & graphs).  The model writes a short Python program; a sealed, throwaway worker runs it; what it printed comes back as text, and each matplotlib figure it left open comes back as a PNG image.
 
-It exists because a vendor's own chat answers a physics prompt with graphs by writing Python and running it in the vendor's sandbox.  The testbench rents the same models; this is the sandbox.  It's experimental and in one mode only: everywhere else, "no code runs on our side" still holds.
+It exists because a vendor's own chat answers a physics prompt with graphs by writing Python and running it in the vendor's sandbox.  The platform rents the same models; this is the sandbox.  It's experimental and in one mode only: everywhere else, "no code runs on our side" still holds.
 
 ## What a program can use
 
@@ -55,9 +55,9 @@ The input is code, so every wall assumes the worker is hostile.  The pattern is 
 ## The service, for a box's compose
 
 ```yaml
-  testbench-compute:
-    profiles: ["testbench-compute"]
-    build: ./testbench/compute
+  errands-compute:
+    profiles: ["errands-compute"]
+    build: ./errands/compute
     init: true
     read_only: true
     tmpfs: ["/tmp:size=64m,mode=1777"]
@@ -72,21 +72,21 @@ The input is code, so every wall assumes the worker is hostile.  The pattern is 
       timeout: 10s
       retries: 8
       start_period: 15s
-    networks: [testbench-compute]
+    networks: [errands-compute]
 ```
 
-That is the block in the module's `compose.yml`, which also declares the `testbench-compute` network as `internal: true` and puts the chat on it.
+That is the block in the module's `compose.yml`, which also declares the `errands-compute` network as `internal: true` and puts the chat on it.
 
-The chat reaches it at `http://testbench-compute:8080/mcp`, with no trailing slash.  Its only peer is the testbench's chat: a network of its own with `internal: true` and those two members, as unithumb's is.  Docker's default seccomp profile allows the Landlock calls.  On k3s or another containerd runtime, set `seccompProfile: RuntimeDefault` in the pod's `securityContext` anyway: pods run Unconfined without it, and the outer wall should be stated, not assumed.
+The chat reaches it at `http://errands-compute:8080/mcp`, with no trailing slash.  Its only peers are the chats that mount it: a network of its own with `internal: true` and those two members, as unithumb's is.  Docker's default seccomp profile allows the Landlock calls.  On k3s or another containerd runtime, set `seccompProfile: RuntimeDefault` in the pod's `securityContext` anyway: pods run Unconfined without it, and the outer wall should be stated, not assumed.
 
 **The host needs Landlock** in its LSM list (`cat /sys/kernel/security/lsm`) at ABI 6 or later, which means Linux 6.12 or newer; Debian 13's and Rocky 10's 6.12 kernels have it.  `/health` reports the ABI either way: `{"status": "ok", "landlock": 6, "landlock_min": 6}`, or 503 with `"no-landlock"`.
 
 ## Opening a program in JupyterHub
 
-Off unless a box turns it on: `TESTBENCH_KEEP_PROGRAMS=on`, `testbench-scripts` in `COMPOSE_PROFILES`, `TESTBENCH_JUPYTERHUB_URL`, and the two secrets in `env.snippet`.  Then every `run_python` program is kept for 7 days for the person it ran for, and the tool's answer ends with a link, `<hub>/hub/user-redirect/from-chat?id=<id>`, that opens it in that person's hub as a file.  The hub never runs it.
+Off unless a box turns it on: the deployment's keep-programs switch (`TESTBENCH_KEEP_PROGRAMS=on` for the testbench), which sends the person's email, `errands-scripts` in `COMPOSE_PROFILES`, `ERRANDS_JUPYTERHUB_URL`, and the two secrets in `env.snippet`.  Then every `run_python` program is kept for 7 days for the person it ran for, and the tool's answer ends with a link, `<hub>/hub/user-redirect/from-chat?id=<id>`, that opens it in that person's hub as a file.  The hub never runs it.
 
 - **Who it's for** comes from `X-User-Email`, which the chat fills in (`{{LIBRECHAT_USER_EMAIL}}`, rendered only with the switch on), never from a tool argument.  Only the chat reaches this server, over the internal network, so the header is the chat's word.  No person, no link.
-- **The store is its own container** (`store.py`, same image, `testbench-scripts`).  This server writes to it, the hub's `from-chat` service reads from it, and each has a secret that opens only its own side.  This server takes its secret, the store's address and the hub's out of its environment before the fork server starts, so no worker inherits any of them.
+- **The store is its own container** (`store.py`, same image, `errands-scripts`).  This server writes to it, the hub's `from-chat` service reads from it, and each has a secret that opens only its own side.  This server takes its secret, the store's address and the hub's out of its environment before the fork server starts, so no worker inherits any of them.
 - **A read names the owner** (`X-Script-Owner`, a header so no access log records it), and the store answers only on a match.  A wrong owner, an unknown id and an expired one all get the same 404.  The id is 22 random URL-safe characters.
 - **What the store keeps** is `{code, owner, slug, created}`, one file each, mode 600, swept hourly past 7 days and past `STORE_BYTES_MAX` (512 MB), oldest first.  It logs hourly counts, never an id, an owner or a line of code.
 - **The link never gets in the way of the run.**  A store that's down, slow (3 s) or refusing means an answer without a link.  A program that fails or runs out of time still gets its link, since the hub has more time than a call.

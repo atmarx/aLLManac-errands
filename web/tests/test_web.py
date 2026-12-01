@@ -386,7 +386,7 @@ def test_the_zip_never_leaves_the_box(sky):
     for _h, url, hdrs in sky["seen"]:
         assert "19104" not in url
         assert ME not in str(hdrs) and "cookie" not in hdrs and "referer" not in hdrs
-        assert hdrs["user-agent"].startswith("testbench-web/1")
+        assert hdrs["user-agent"].startswith("errands-web/1")
     assert any("/points/39.9585,-75.1989" in u for _h, u, _ in sky["seen"])
 
 
@@ -429,6 +429,16 @@ def test_no_person_no_weather(sky):
     sky["who"] = None
     r, _text = _weather(zip="19104", start="2026-12-02")
     assert r.is_error and sky["seen"] == []
+
+
+# ---------------------------------------------------------------- what a deployment mounts
+def test_a_deployment_gets_only_the_tools_it_mounts(sky, monkeypatch):
+    monkeypatch.setattr(server, "headers", lambda: {"x-user-email": ME, "x-errands-tools": "web_search, read_page"})
+    assert set(_tools()) == {"web_search", "read_page"}
+    r, text = _weather(zip="19104", start="2026-12-02")
+    assert r.is_error and "isn't offered here" in text and sky["seen"] == []
+    monkeypatch.setattr(server, "headers", lambda: {"x-user-email": ME})
+    assert set(_tools()) == {"web_search", "read_page", "weather"}
 
 
 # ---------------------------------------------------------------- weather abroad

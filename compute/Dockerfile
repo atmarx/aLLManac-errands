@@ -1,4 +1,4 @@
-# The testbench's compute service: run_python, in a sealed worker per call.
+# Errands' compute service: run_python, in a sealed worker per call.
 # The design and every limit are in compute/README.md; the walls are in sandbox.py.
 #
 # The same pinned base as the pricing service.

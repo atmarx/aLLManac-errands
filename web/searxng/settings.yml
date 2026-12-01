@@ -1,5 +1,5 @@
-# The testbench's search engine, for web/server.py's web_search and nothing
-# else.  Only the web service reaches it (the testbench-web network), so it
+# The web errand's search engine, for web/server.py's web_search and nothing
+# else.  Only the web service reaches it (the errands-web network), so it
 # has no limiter, no public page and no image proxy.  It keeps no query log:
 # SearXNG logs a search only at debug, and this file leaves debug off.
 # The defaults fill in everything not named here (use_default_settings).
@@ -23,7 +23,7 @@ engines:
 
 general:
   debug: false
-  instance_name: "testbench search"
+  instance_name: "errands search"
   enable_metrics: false
 
 search:

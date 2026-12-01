@@ -1,4 +1,4 @@
-# The testbench's web service (web_search, read_page, weather) and its egress proxy, one
+# Errands' web service (web_search, read_page, weather) and its egress proxy, one
 # image, two commands: server.py, and egress.py (compose.yml).  README.md here
 # has the design.
 FROM python:3.12-slim@sha256:dddfd7e07f9d15aeeca61529320492139d21cac7f0070c00609243e51e4e0016

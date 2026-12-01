@@ -1,0 +1,198 @@
+# Errands: the chat tools a deployment can mount (web search, page reading and
+# the weather; Python and graphs), as services on the box.  NOT part of the
+# core stack.  A box pulls it in from its own site/compose.yml, the same way
+# it pulls in Et Al and the testbench, with the platform's directory as the
+# project directory so the ./errands paths below resolve there:
+#
+#   include:
+#     - path: ./errands/compose.yml
+#       project_directory: .
+#
+# One profile per errand, so a box runs only what some deployment on it
+# mounts: errands-web (the web service, its egress proxy and the search
+# engine), errands-compute (the Python sandbox; it needs the host's Landlock
+# at ABI 6), errands-scripts (the program store, for the hub).  Which tools a
+# deployment's chat offers is the deployment's own choice, in its render
+# (README, "Mounting an errand").
+#
+# Each errand's network is internal, and a chat that mounts it joins it: the
+# deployment's compose declares the same network (same name, internal: true)
+# and puts its chat on it.  No port is published.  No secrets here: every
+# value comes from the box's .env, named one by one.
+
+services:
+  # The compute service (compute/): run_python in a sealed worker per call.  The
+  # input is code, so it is walled four ways (compute/README.md): seccomp and
+  # Landlock in each worker, these container settings, and a network with no
+  # way out.  It is on errands-compute alone, which is internal, so it can
+  # reach nothing but the script store when that's on, and only the chats that mount it can
+  # reach it.  No port.  No secret or identity either, unless the box keeps
+  # programs for the hub (below).  /health is 503 below Landlock ABI 6, and
+  # then nothing runs.
+  errands-compute:
+    profiles: ["errands-compute"]
+    build: ./errands/compute
+    init: true
+    environment:
+      COMPUTE_WORKERS: ${ERRANDS_COMPUTE_WORKERS:-2}
+      # The script store, for the hub.  All three set, or it keeps nothing.
+      # The server takes these out of its environment before any worker exists.
+      COMPUTE_STORE_URL: http://errands-scripts:8080
+      COMPUTE_STORE_SECRET: ${ERRANDS_STORE_WRITE_SECRET:-}
+      COMPUTE_HUB_URL: ${ERRANDS_JUPYTERHUB_URL:-}
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Two workers at 2 GiB each, plus the server and the fork server.  A box
+    # that raises COMPUTE_WORKERS raises this with it.
+    mem_limit: ${ERRANDS_COMPUTE_MEM:-5g}
+    memswap_limit: ${ERRANDS_COMPUTE_MEM:-5g}
+    pids_limit: 64
+    networks: [errands-compute]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 15s
+    restart: unless-stopped
+
+  # The script store (compute/store.py): each run_python program, kept a week
+  # for the person it ran for, so the hub can open it as a file.  Its own
+  # container, so the compute service keeps its one internal network.  This
+  # one is on that network, where the compute service writes with
+  # ERRANDS_STORE_WRITE_SECRET, and on the default one, where the edge
+  # brings in the hub's service, which reads with ERRANDS_STORE_READ_SECRET.
+  # Neither secret opens the other side, and either one unset refuses its
+  # side.  No port published; the edge's route to it is the box's.
+  errands-scripts:
+    profiles: ["errands-scripts"]
+    build: ./errands/compute
+    command: ["python", "store.py"]
+    environment:
+      STORE_WRITE_SECRET: ${ERRANDS_STORE_WRITE_SECRET:-}
+      STORE_READ_SECRET: ${ERRANDS_STORE_READ_SECRET:-}
+      STORE_KEEP_DAYS: "7"
+    read_only: true
+    volumes:
+      - errands-scripts:/data
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${ERRANDS_MEM_SCRIPTS:-128m}
+    pids_limit: 32
+    networks: [default, errands-compute]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 5s
+    restart: unless-stopped
+
+  # The web service (web/): web_search and read_page, for the search mode.
+  # Its input is the open web, so it is walled like the compute service: on
+  # errands-web alone, which is internal, so it has no route out of its own.
+  # It reaches two things: the search engine below, directly, and the open web
+  # only through errands-web-egress, which tunnels to public addresses on 443
+  # and nothing else.  No port.  It is told who's asking (X-User-Email), only
+  # to keep one person's result ids from opening for another; it writes
+  # nothing to disk and logs no search, page or person.  One replica: the ids
+  # live in its memory.
+  errands-web:
+    profiles: ["errands-web"]
+    build: ./errands/web
+    environment:
+      WEB_BACKEND: searxng
+      WEB_SEARXNG_URL: http://errands-searxng:8080
+      WEB_PROXY: http://errands-web-egress:3128
+      # Who a site can reach about this box's reads: it goes in the User-Agent.
+      WEB_CONTACT: ${ERRANDS_WEB_CONTACT:-${SOURCES_CONTACT:-}}
+      WEB_RESULT_HOURS: ${ERRANDS_WEB_RESULT_HOURS:-6}
+      # Forecasts outside the US (OpenWeather's free plan).  Unset: US only.
+      WEB_OPENWEATHER_KEY: ${ERRANDS_OPENWEATHER_KEY:-}
+    read_only: true
+    tmpfs: ["/tmp:size=32m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${ERRANDS_MEM_WEB:-384m}
+    pids_limit: 64
+    networks: [errands-web]
+    depends_on:
+      errands-web-egress:
+        condition: service_started
+      errands-searxng:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 10s
+    restart: unless-stopped
+
+  # read_page's one way out: a CONNECT proxy to any host whose every address is
+  # public, on 443 only (web/egress.py, the platform's sources proxy with no
+  # host list).  The private-address check lives here because this is what
+  # resolves the name and connects; the compose network's names resolve to
+  # private addresses, so they are refused too.  It logs each tunnel's host and
+  # size, never a path, a query or who asked.
+  errands-web-egress:
+    profiles: ["errands-web"]
+    build: ./errands/web
+    command: ["python", "egress.py"]
+    environment:
+      EGRESS_ALLOW: "*"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${ERRANDS_MEM_WEB_EGRESS:-128m}
+    pids_limit: 32
+    networks: [default, errands-web]
+    restart: unless-stopped
+
+  # The search engine: a SearXNG that passes the search words on to the public
+  # engines from the box's address, with no name and no cookie.  Settings are
+  # web/searxng/settings.yml (a directory mount).  The image's entrypoint wants
+  # to write its config directory, so it's run straight from its server, as
+  # its own user, read-only.  Which engines answer depends on the box's address
+  # (the settings file says what home found).
+  errands-searxng:
+    profiles: ["errands-web"]
+    image: ${ERRANDS_SEARXNG_IMAGE:-searxng/searxng:2026.3.23-2c1ce3bd3@sha256:7aa203b367ed02eaacd44a17794726d5a16b5c4904c87062ea6c6fa846df20e8}
+    # A random secret at every start, made in the container.  Nothing here
+    # keeps what it signs (no limiter, no image proxy, no browser), so no box
+    # needs one of its own; unset, SearXNG would run with an empty one.
+    entrypoint: ["sh", "-c", "SEARXNG_SECRET=$$(/usr/local/searxng/.venv/bin/python -c 'import secrets; print(secrets.token_hex(32))') exec /usr/local/searxng/.venv/bin/granian searx.webapp:app"]
+    user: "977:977"
+    environment:
+      GRANIAN_HOST: 0.0.0.0
+      GRANIAN_PORT: "8080"
+    volumes:
+      - ./errands/web/searxng:/etc/searxng:ro
+    read_only: true
+    tmpfs: ["/var/cache/searxng", "/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${ERRANDS_MEM_SEARXNG:-512m}
+    # default: out to the engines.  errands-web: where the web service asks.
+    networks: [default, errands-web]
+    restart: unless-stopped
+
+networks:
+  # The compute service, the chats that mount it and, when it's on, the script
+  # store.  internal: no route off the host, so a program that got past the
+  # worker's seals still has nowhere to send anything but the store's one
+  # write, which saves a program for a person and returns its id to the same
+  # run.  The store forwards nothing between its two networks.
+  errands-compute:
+    internal: true
+  # The web service, its egress proxy, the search engine and the chats that
+  # mount it.  No route off the host from here: the proxy and the search
+  # engine have their own way out on the default network, and the web service
+  # has none.
+  errands-web:
+    internal: true
+
+volumes:
+  errands-scripts:

@@ -1,4 +1,4 @@
-"""The testbench's compute service: one tool, run_python, for the maths-and-graphs mode.
+"""Errands' compute service: one tool, run_python, for a maths-and-graphs mode.
 
 The model writes Python; a sealed, throwaway worker runs it (sandbox.py); what
 it printed comes back as text, and each figure it left open as a PNG.  The
@@ -180,7 +180,7 @@ def build():
     from starlette.requests import Request
     from starlette.responses import JSONResponse
 
-    mcp = FastMCP("testbench-compute", mask_error_details=True)
+    mcp = FastMCP("errands-compute", mask_error_details=True)
 
     @mcp.tool(description=DESCRIPTION, annotations={
         "readOnlyHint": True, "destructiveHint": False, "idempotentHint": False,

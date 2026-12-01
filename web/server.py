@@ -1,4 +1,4 @@
-"""The testbench's web service: web_search and read_page, for the Search mode.
+"""Errands' web service: web_search, read_page and weather, for a search mode.
 
 The open web reaches a turn here, and only here.  Two channels leave the box
 with it, and each is held to one rule.
@@ -42,8 +42,8 @@ import pages
 import weather
 
 BACKEND = os.environ.get("WEB_BACKEND", "searxng").strip().lower()
-SEARXNG = os.environ.get("WEB_SEARXNG_URL", "http://testbench-searxng:8080").rstrip("/")
-PROXY = os.environ.get("WEB_PROXY", "http://testbench-web-egress:3128")
+SEARXNG = os.environ.get("WEB_SEARXNG_URL", "http://errands-searxng:8080").rstrip("/")
+PROXY = os.environ.get("WEB_PROXY", "http://errands-web-egress:3128")
 CONTACT = os.environ.get("WEB_CONTACT", "").strip()
 RESULT_HOURS = float(os.environ.get("WEB_RESULT_HOURS", "6"))
 RESULTS = 8
@@ -56,7 +56,7 @@ READS_AT_ONCE = int(os.environ.get("WEB_READS_AT_ONCE", "8"))
 # US only, and no place name goes anywhere.
 OPENWEATHER_KEY = os.environ.get("WEB_OPENWEATHER_KEY", "").strip()
 
-USER_AGENT = "testbench-web/1" + (f" (+{CONTACT})" if CONTACT else "")
+USER_AGENT = "errands-web/1" + (f" (+{CONTACT})" if CONTACT else "")
 _ID = re.compile(r"^[a-z2-9]{8}$")
 _ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"   # no l, o, 0, 1: an id read aloud stays itself
 
@@ -125,6 +125,16 @@ def headers():
     """The request's headers (a function, so a test can stand in for the chat)."""
     from fastmcp.server.dependencies import get_http_headers
     return get_http_headers()
+
+
+def offered():
+    """The tools the asking deployment mounts, from X-Errands-Tools (its
+    render sets it: "web_search,read_page" is a box with search and no
+    weather), or None for all of them.  A choice, not a wall: whoever can
+    reach this server can name any tool, so a tool a box must never offer is
+    one it doesn't configure (weather abroad without a key)."""
+    raw = (headers().get("x-errands-tools") or "").strip()
+    return {t.strip() for t in raw.split(",") if t.strip()} if raw else None
 
 
 def caller():
@@ -280,7 +290,24 @@ def build():
     from starlette.requests import Request
     from starlette.responses import JSONResponse
 
-    mcp = FastMCP("testbench-web", mask_error_details=True)
+    from fastmcp.server.middleware import Middleware
+
+    class Mounted(Middleware):
+        """Only the tools the deployment mounts: listed, and callable."""
+
+        async def on_list_tools(self, context, call_next):
+            tools = await call_next(context)
+            want = offered()
+            return tools if want is None else [t for t in tools if t.name in want]
+
+        async def on_call_tool(self, context, call_next):
+            want = offered()
+            if want is not None and context.message.name not in want:
+                raise ToolError(f"{context.message.name} isn't offered here.")
+            return await call_next(context)
+
+    mcp = FastMCP("errands-web", mask_error_details=True)
+    mcp.add_middleware(Mounted())
     ro = {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": True}
 
     @mcp.tool(description=DESCRIPTIONS["web_search"], annotations={**ro, "idempotentHint": False})
