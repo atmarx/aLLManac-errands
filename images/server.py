@@ -247,9 +247,10 @@ def build():
             "flyer or a phone)."))] = "square",
     ) -> ToolResult:
         try:
-            jpeg, (w, h), secs = await draw_one(caller(), prompt, shape)
+            jpeg, _, secs = await draw_one(caller(), prompt, shape)
         except LookupError as e:
             raise ToolError(str(e)) from None
+        w, h = SHAPES.get((shape or "square").strip().lower(), SHAPES["square"])
         note = (f"Drew one {shape} picture ({w}x{h}) with {MODEL} in {secs:g} s.  It is shown to "
                 "the person under this call and saved with their files.  You see it only in "
                 "this turn.")
