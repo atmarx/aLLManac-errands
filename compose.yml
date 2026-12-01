@@ -1,5 +1,5 @@
 # Errands: the chat tools a deployment can mount (web search, page reading and
-# the weather; Python and graphs), as services on the box.  NOT part of the
+# the weather; Python and graphs; drawing a picture), as services on the box.  NOT part of the
 # core stack.  A box pulls it in from its own site/compose.yml, the same way
 # it pulls in Et Al and the testbench, with the platform's directory as the
 # project directory so the ./errands paths below resolve there:
@@ -11,7 +11,8 @@
 # One profile per errand, so a box runs only what some deployment on it
 # mounts: errands-web (the web service, its egress proxy and the search
 # engine), errands-compute (the Python sandbox; it needs the host's Landlock
-# at ABI 6), errands-scripts (the program store, for the hub).  Which tools a
+# at ABI 6), errands-scripts (the program store, for the hub), errands-images
+# (draw, through the platform's gateway).  Which tools a
 # deployment's chat offers is the deployment's own choice, in its render
 # (README, "Mounting an errand").
 #
@@ -179,6 +180,37 @@ services:
     networks: [default, errands-web]
     restart: unless-stopped
 
+  # The images service (images/): draw, one picture from a prompt, made by a
+  # hosted image model through the platform's gateway and never straight at
+  # the provider, so each picture is a ledger row under the person who asked.
+  # Its key (ERRANDS_IMAGES_GATEWAY_KEY) is its own, minted for the image
+  # models only.  It takes words and returns a picture: no upload comes in,
+  # nothing is written to disk, and no prompt or person is logged.  default:
+  # where the gateway is.  errands-images: where the chats that mount it ask.
+  errands-images:
+    profiles: ["errands-images"]
+    build: ./errands/images
+    environment:
+      IMAGES_GATEWAY_URL: ${ERRANDS_IMAGES_GATEWAY_URL:-http://litellm:4000}
+      IMAGES_GATEWAY_KEY: ${ERRANDS_IMAGES_GATEWAY_KEY:-}
+      IMAGES_MODEL: ${ERRANDS_IMAGES_MODEL:-MAI-Image-2.7-Flash}
+      IMAGES_PER_HOUR: ${ERRANDS_IMAGES_PER_HOUR:-20}
+      IMAGES_RETURN_PX: ${ERRANDS_IMAGES_RETURN_PX:-1024}
+    read_only: true
+    tmpfs: ["/tmp:size=32m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${ERRANDS_MEM_IMAGES:-384m}
+    pids_limit: 32
+    networks: [default, errands-images]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 10s
+    restart: unless-stopped
+
 networks:
   # The compute service, the chats that mount it and, when it's on, the script
   # store.  internal: no route off the host, so a program that got past the
@@ -192,6 +224,10 @@ networks:
   # engine have their own way out on the default network, and the web service
   # has none.
   errands-web:
+    internal: true
+  # The images service and the chats that mount it.  The service's way to the
+  # gateway is the default network; nothing on this one has a route off the host.
+  errands-images:
     internal: true
 
 volumes:
