@@ -88,8 +88,9 @@ DESCRIPTIONS = {
     # Marco's placeholder, for Piper to rewrite: added only when a box sets a key.
     "weather-abroad": (
         "  Outside the US, give place instead of zip: a town or city and its country's two-letter "
-        "code, such as \"Lyon, FR\".  That place name goes to OpenWeather, whose forecast comes in "
-        "3-hour steps for about 5 days, with no alerts.  Credit it as it asks."),
+        "code, such as \"Lyon, FR\".  Only the town's name goes to OpenWeather, whose forecast comes "
+        "in 3-hour steps for about 5 days, with no alerts.  End your answer with the credit line the "
+        "forecast gives, word for word."),
 }
 
 SAY = {
