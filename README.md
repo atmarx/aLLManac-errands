@@ -39,6 +39,16 @@ A deployment mounts an errand in its own compose and its own render.  Nothing in
 
 The testbench is the worked example: its `compose.yml` and `render.js` mount both errands.  A course or the portal chat would mount one the same way, through the registrar's render or the box's `site/`; that isn't built yet.
 
+### Before a course mounts an errand (Vex, 12-01; not built yet)
+
+The testbench has one chat and no ADMIN, so a header is enough there.  A course isn't like that: every instructor and TA is an ADMIN, and an ADMIN can add an MCP server in the chat's UI.  The platform's hosts head `allowedDomains`, so a UI-added server aimed at `http://errands-web:8080/mcp` passes the allowlist, and its staff can then set `X-Errands-Tools` and `X-User-Email` themselves.  Sharing the agent hands that server to the class.  So the course render holds to four rules:
+
+- **Network membership is the wall.**  A course chat joins an errand's network only if that course mounts the errand, never because the errand runs on the box.  That keeps the 11-28 classroom ruling (classes get scholarly sources, not the open web) out of staff's reach.
+- **Off by default, per tool.**  `web` needs a named, per-course switch, the way `actions` does.  Mounting the package turns nothing on.
+- **A per-course credential, not a header.**  The tool list and who's asking are bound to the platform's per-course token (derived from `COURSE_MCP_SECRET` and good only with its own `X-Course`), which a UI-added server can't get because LibreChat never fills `${VAR}` there.  Until that exists, a course's own staff can widen its tool list, and that is xram's call to accept or not.
+- **The image wall is checked, not assumed.**  A deployment that mounts `web` is something `egress-check` can see, and the check goes red if its host lacks `no_remote_images`.
+
+
 ## Tests
 
 With no network: `python -m pytest web/tests compute/tests`.  The compute tests run real workers, so they need Landlock at ABI 6 too.
