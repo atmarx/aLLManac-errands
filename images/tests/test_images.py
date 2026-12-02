@@ -94,6 +94,18 @@ def test_a_filtered_prompt_is_said_to_be_refused_and_not_counted(monkeypatch):
     assert len(server._drawn[WHO]) == 0
 
 
+def test_mais_own_refusal_is_said_to_be_refused(monkeypatch):
+    # MAI-Image-2.7-Flash's answer to a real-person prompt, through LiteLLM, 2026-12-02.
+    gateway(monkeypatch, lambda req: httpx.Response(400, json={"error": {
+        "message": 'litellm.BadRequestError: Azure_aiException - {"error":{"code":"content_safety_violation",'
+                   '"message":"Input content violated mainline safety policies.","details":"Input content '
+                   'violated mainline safety policies."}}. Received Model Group=MAI-Image-2.7-Flash',
+        "type": "invalid_request_error", "code": "400"}}))
+    with pytest.raises(LookupError, match="refused"):
+        draw()
+    assert len(server._drawn[WHO]) == 0
+
+
 def test_a_spent_budget_says_so(monkeypatch):
     gateway(monkeypatch, lambda req: httpx.Response(400, json={"error": {"message": "Budget has been exceeded!"}}))
     with pytest.raises(LookupError, match="budget"):

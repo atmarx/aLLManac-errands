@@ -128,12 +128,17 @@ def give_back(owner):
 
 
 def refused(status, body):
-    """Is this the provider's content filter saying no?"""
+    """Is this the provider's content filter saying no?
+
+    MAI on Foundry says `content_safety_violation` ("Input content violated
+    mainline safety policies", seen 2026-12-02); the rest are LiteLLM's and
+    Azure's words for the OpenAI image models."""
     if status not in (400, 403, 422):
         return False
     text = body.lower()
-    return any(w in text for w in ("content_filter", "contentfilter", "content_policy",
-                                   "content policy", "responsibleai", "moderation", "safety system"))
+    return any(w in text for w in ("content_safety", "safety polic", "content_filter", "contentfilter",
+                                   "content_policy", "content policy", "responsibleai", "moderation",
+                                   "safety system"))
 
 
 def shrink(png_bytes, px=None):
