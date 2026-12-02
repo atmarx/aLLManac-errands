@@ -16,7 +16,7 @@ What it holds to (Piper's plan, 2026-11-20):
   or for a size that costs more.
 - **A per-person ceiling an hour** (IMAGES_PER_HOUR), so a loop can't run up a
   bill in a turn.  The gateway's budget is the real limit; this is the brake.
-- **The provider's content filter is the outer wall**, and a refused prompt is
+- **The model's built-in content filter is the outer wall**, and a refused prompt is
   said to be refused, in words the model is told not to argue with.  Nothing
   here keeps the prompt, and nothing is logged that names a person or a prompt.
 

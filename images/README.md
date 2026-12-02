@@ -8,7 +8,7 @@ One tool, `draw`: one picture from a prompt, made by a hosted image model.  The 
 - **Generate only.**  The tool takes words and nothing else.  There is no edit tool and no picture comes in, because editing is where a real person's photo arrives, and with it likeness and deepfakes.
 - **One picture a call**, at one of three shapes: `square` (1024×1024), `wide` (1360×768) and `tall` (768×1360).  These fit the MAI models' limits (each side at least 768, at most 1,056,768 pixels in all).  The model can't ask for ten, or for a bigger size that costs more.
 - **A per-person ceiling an hour** (`ERRANDS_IMAGES_PER_HOUR`, 20 by default) across every chat on the box, held in memory, so a loop can't run up a bill in one turn.  A call that made no picture doesn't count.  The gateway's budget is the real limit.
-- **The provider's content filter is the outer wall.**  A refused prompt comes back to the model as refused, with the instruction not to reword it to get past.  The filter's setting is read off the Foundry deployment, not assumed.  The prompt sections in [`prompts/draw.txt`](../prompts/draw.txt) are the inner wall, and the weakest.
+- **The model's own content filter is the outer wall.**  MAI's filtering is built into the models, with no setting on the deployment to tighten (xram, 2026-12-01).  A refused prompt comes back to the model as refused, with the instruction not to reword it to get past.  No refusal has been seen yet, so the first one is worth reading: the words `refused()` looks for are LiteLLM's and Azure's for the OpenAI image models.  The prompt sections in [`prompts/draw.txt`](../prompts/draw.txt) are the inner wall, and the weakest.
 - **Shrunk before it's returned.**  The provider sends a ~2 MB PNG; the chat gets a JPEG no larger than `ERRANDS_IMAGES_RETURN_PX` (1024) on its long side, a few hundred KB.  That matters because the model is sent the picture on its next call too.
 - **Nothing kept here.**  No prompt or picture is written to disk, and nothing logged names a person or a prompt.  The chat keeps the picture as the person's file; deleting the conversation doesn't delete it (the platform's design walls, "A tool that returns a picture").
 
@@ -22,7 +22,8 @@ The image models are gateway routes like any other.  For Microsoft's MAI models 
   # Flash: $1.75/M text in, $10/M image out (about 1.0 cent a picture).
   # 2.7:   $5/M text in,   $34/M image out (about 3.5 cents).
   # A Data Zone deployment is 10% more.  LiteLLM's own map has no 2.7 prices
-  # yet, so without these the ledger says $0.
+  # yet, so without these the ledger says $0.  Not 2.5's rates ($19.50 and
+  # $47 per M image out), which Foundry's pages also show.
   - model_name: MAI-Image-2.7-Flash
     litellm_params:
       model: azure_ai/MAI-Image-2.7-Flash
